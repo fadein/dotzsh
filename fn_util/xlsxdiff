@@ -1,0 +1,72 @@
+# vim: set filetype=zsh ts=4 expandtab:
+
+xlsxdiff() {
+    emulate -L zsh
+    local tmp f rc=0 metadata=0
+    local -a excl
+
+    while [[ $1 == -* ]]; do
+        case $1 in
+            -m|--metadata) metadata=1 ;;
+            -h|--help)
+                print "usage: xlsxdiff [-m|--metadata] FILE1.xlsx FILE2.xlsx"
+                print "  -m, --metadata  also compare document properties and SharePoint customXml"
+                return 0 ;;
+            --) shift; break ;;
+            *) print -u2 "xlsxdiff: unknown option: $1"; return 2 ;;
+        esac
+        shift
+    done
+
+    if (( $# != 2 )); then
+        print -u2 "usage: xlsxdiff [-m|--metadata] FILE1.xlsx FILE2.xlsx"
+        return 2
+    fi
+
+    for f in "$@"; do
+        if [[ ! -f $f || $f != *.xlsx ]]; then
+            print -u2 "xlsxdiff: not an existing .xlsx file: $f"
+            return 2
+        fi
+    done
+
+    # Metadata lives in docProps/ and customXml/; skip it unless -m is given.
+    (( metadata )) || excl=(-x docProps -x customXml)
+
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/xlsxdiff.XXXXXX") || return 2
+
+    {
+        mkdir -p "$tmp/a" "$tmp/b"
+        if ! unzip -q "${1:A}" -d "$tmp/a" || ! unzip -q "${2:A}" -d "$tmp/b"; then
+            print -u2 "xlsxdiff: could not unzip one of the files"
+            rc=2
+        else
+            # Excel writes XML on very few lines; pretty-print so diff shows real changes.
+            if (( $+commands[xmllint] )); then
+                find "$tmp" -type f \( -name '*.xml' -o -name '*.rels' \) -print0 |
+                    while IFS= read -r -d '' f; do
+                        xmllint --format "$f" > "$f.pretty" 2>/dev/null \
+                            && mv -- "$f.pretty" "$f" \
+                            || rm -f -- "$f.pretty"
+                        done
+            fi
+
+            # Excel stamps each save with build and session IDs in workbook.xml; hide them unless -m.
+            if (( ! metadata )); then
+                for f in "$tmp/a/xl/workbook.xml" "$tmp/b/xl/workbook.xml"; do
+                    [[ -f $f ]] && sed -e 's/<fileVersion[^>]*\/>//' -e 's/<xr:revisionPtr[^>]*\/>//' "$f" > "$f.tmp" && mv -- "$f.tmp" "$f"
+                done
+            fi
+
+            local label=""
+            (( metadata )) && label=" (with metadata)"
+            print "xlsxdiff: $1 -> $2$label"
+            ( cd "$tmp" && diff -ru "${excl[@]}" a b )
+            rc=$?   # 0 = identical, 1 = differences, 2 = trouble
+        fi
+    } always {
+        rm -rf -- "$tmp"
+    }
+
+    return $rc
+}
