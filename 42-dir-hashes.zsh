@@ -19,8 +19,9 @@ local system=(
 	lib64 /usr/lib64
 	nm /etc/NetworkManager/system-connections
 	rc.d /etc/rc.d
-	sbodist /usr/sbo/distfiles
-	sborepo /usr/sbo/repo
+	vls /var/lib/sbotools
+	sbodist /var/lib/sbotools/distfiles
+	sborepo /var/lib/sbotools/repo
 	slackpkg /etc/slackpkg
 	ssh /etc/ssh
 	stow /usr/local/stow
