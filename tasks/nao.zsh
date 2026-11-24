@@ -6,8 +6,8 @@
 
 
 PURPOSE="Play NetHack locally or online"
-VERSION="5.4"
-   DATE="Fri Oct 16 2026"
+VERSION="5.4.1"
+   DATE="Sat Nov  7 2026"
  AUTHOR="erik"
 
 PROGNAME=$0
@@ -22,6 +22,7 @@ DPI=${DPI:-$(xrdb -get Xft.dpi)}
 
 # terminal dimensions stored in arrays (columns lines)
 typeset -a TARGET_SIZE=(131 36)
+#TARGET_SIZE=(200 30)  # watching k2 play TNNT
 typeset -a TERM_SIZE=()
 typeset -a PREV_SIZES=() # ( columns0 lines0  columns1 lines1 ... )
 
