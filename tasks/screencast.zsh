@@ -1,8 +1,8 @@
 #!/bin/env zsh
 
 PURPOSE="Recording a screencast with Vokoscreen + Flowblade w/ custom MLT"
-VERSION="2.2"
-   DATE="Fri Jul 25 2025"
+VERSION="2.3"
+   DATE="Mon Nov 30 2026"
  AUTHOR="Erik Falor"
 
 PROGNAME=$0
@@ -14,6 +14,10 @@ XRDB=/usr/bin/xrdb
 FIGLET=$(command -v figlet) || FIGLET=print
 
 case $HOSTNAME in
+    discovery*)
+        display=eDP-1
+        resolution=2880x1920
+        ;;
 	atlantis)
 		output=eDP
 		resolution=2880x1920

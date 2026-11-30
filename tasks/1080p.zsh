@@ -1,8 +1,8 @@
 #!/bin/env zsh
 
 PURPOSE="enter 1080p mode"
-VERSION="1.6"
-   DATE="Mon Oct 26 2026"
+VERSION="1.7"
+   DATE="Mon Nov 30 2026"
  AUTHOR="fadein"
 
 PROGNAME=$0
@@ -13,6 +13,10 @@ FIGLET=$(command -v figlet) || FIGLET=print
 
 
 case $HOSTNAME in
+    discovery*)
+        display=eDP-1
+        resolution=2880x1920
+        ;;
     atlantis*)
         display=eDP
         resolution=2880x1920

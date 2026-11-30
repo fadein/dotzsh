@@ -29,7 +29,7 @@ setup() {
 	[[ -f $CHANGELOG ]] || die "The ChangeLog is missing; either '$SLACKPKG update' failed or something else went wrong"
 
 	case $HOSTNAME in
-		atlantis|voyager2*|mariner*|endeavour|columbia)
+		discovery*|endeavour)
 			if ! findmnt /boot/efi >/dev/null 2>&1; then
 				modprobe -a fat vfat nls_cp437 nls_iso8859-1 || die "Couldn't insert modules needed to mount /boot/efi"
 				mount /boot/efi || die "Couldn't mount /boot/efi"
@@ -281,7 +281,7 @@ env() {
 			fi
 
 			case $HOSTNAME in
-				atlantis*)
+				discovery*)
 					_TODO+=(
 					"$ assert-initrd-has-colehack"
 					"$ \$(/usr/share/mkinitrd/mkinitrd_command_generator.sh -r -k $KERNEL_VER -a '-l colehack')"

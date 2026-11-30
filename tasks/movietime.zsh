@@ -11,12 +11,12 @@ TASKNAME=$0:t:r
 XRDB=/usr/bin/xrdb
 FIGLET=$(command -v figlet) || FIGLET=print
 
-# On Atlantis, there are several possible DisplayPorts that the HDMI expansion card can appear as.
-# This function sets REPLY to the name of the one currently in use and returns True.
+# On Framework 13 laptops, there are several possible DisplayPorts that the
+# HDMI expansion card can appear as.  This function sets REPLY to the name of
+# the one currently in use and returns True.
 # If an HDMI cable is not connected, set REPLY to "" and return False
 find-connected-displayport() {
-    # REPLY=$(xrandr | command grep -o "DisplayPort-. connected" | cut -f1 -d" ")
-    REPLY=$(xrandr | awk '/^DisplayPort-[0-9] connected/ { print $1; exit }')
+    REPLY=$(xrandr | awk '/^(DisplayPort|DP)-[0-9] connected/ { print $1; exit }')
     [[ -n $REPLY ]]
 }
 
@@ -52,7 +52,7 @@ setup() {
             xrandr --output HDMI-1 --auto --same-as eDP-1 --set audio on
             ;;
 
-        atlantis*)
+        discovery*|atlantis*)
             # Set the DPI for Firefox/PyCharm
             echo Xft.dpi: ${dpi:-120} | xrdb -quiet -override
 
