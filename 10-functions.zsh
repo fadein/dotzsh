@@ -6,7 +6,7 @@ autoload zmv zargs zcalc zrecompile
 # Autoload functions in an anon function for namespace hygiene
 function {
     local fndirs=(fn_gadgets fn_school fn_util)
-    case $OS_TYPE in
+    case $OSTYPE in
         linux*) fndirs+=(fn_linux) ;;
         darwin*) fndirs+=(fn_mac) ;;
     esac
