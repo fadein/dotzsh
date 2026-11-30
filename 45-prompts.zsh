@@ -19,6 +19,10 @@ if ! functions hostcolor >/dev/null; then
             function hostcolor { print "%F{cyan}$1%f"; } ;;
         linux*)
             case $HOST in
+                discovery*)
+                    function hostcolor { print "\e[38;5;130m$1%f"; } ;;
+                viking2*)
+                    function hostcolor { print "%B%F{magenta}$1%f%b"; } ;;
                 apollo)
                     function hostcolor { print "%B%F{yellow}$1%f%b"; } ;;
                 gemini)
@@ -27,15 +31,13 @@ if ! functions hostcolor >/dev/null; then
                     function hostcolor { print "%B%F{white}$1%f%b"; } ;;
                 explorer)
                     function hostcolor { print "%B%F{blue}$1%f%b"; } ;;
-                viking*)
-                    function hostcolor { print "%B%F{magenta}$1%f%b"; } ;;
                 endeavour*)
                     function hostcolor { print "%F{red}$1%f"; } ;;
                 columbia*)
                     function hostcolor { print "%B%F{yellow}$1%f%b"; } ;;
                 mariner)
                     function hostcolor { print "%F{magenta}$1%f"; } ;;
-                atlantis*|discovery*)
+                atlantis*)
                     function hostcolor { print "%F{green}$1%f"; } ;;
                 *)
                     function hostcolor { print "%F{yellow}%K{black}$1%k%f"; } ;;
