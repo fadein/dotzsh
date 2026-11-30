@@ -20,7 +20,11 @@ if ! functions hostcolor >/dev/null; then
         linux*)
             case $HOST in
                 discovery*)
-                    function hostcolor { print "\e[38;5;130m$1%f"; } ;;
+                    function hostcolor {
+                        local expanded
+                        print -v expanded -P "$1"
+                        print "%{\e[38;5;130m$expanded%${#expanded}G%f%}";
+                        } ;;
                 viking2*)
                     function hostcolor { print "%B%F{magenta}$1%f%b"; } ;;
                 apollo)
@@ -146,7 +150,7 @@ function plain() {
 #The jobcount is colored red if non-zero.
 function colorful() {
     local NL=$'\n'
-    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)$(usercolor %n)@$(hostcolor %M)%(?..%s) %~ %# $_UTEXT"
+    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)$(usercolor %n)@\$(hostcolor %M)%(?..%s) %~ %# $_UTEXT"
     RPROMPT="${_UEND}%B%(1V.%F{white}%D{%T} .)%F{yellow}${TASK:+$TASK${class+*} }${TTYRECLOG:+$TTYRECLOG:t }%f%b%F{cyan}%f%F{yellow}!%!%f %F{cyan}%y%f%1(j. %F{red}%%%j%f.)"
 }
 
@@ -155,7 +159,7 @@ function colorful() {
 #the jobcount.  The jobcount is colored red if non-zero.
 function screen() {
     local NL=$'\n'
-    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)$(usercolor %n)@$(hostcolor %m)%(?..%s) %~ %# $_UTEXT"
+    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)$(usercolor %n)@\$(hostcolor %m)%(?..%s) %~ %# $_UTEXT"
     RPROMPT="${_UEND}%B%(1V.%F{white}%D{%T} .)%F{yellow}${TASK:+$TASK${class+*} }${TTYRECLOG:+$TTYRECLOG:t }%f%b%F{cyan}${WINDOW:+$WINDOW }%f%F{yellow}!%!%f %F{cyan}%y%f%1(j. %F{red}%%%j%f.)"
 }
 
@@ -264,7 +268,7 @@ function git() {
     #and thereby not need to `setopt prompt_subst`
     #maybe add _git_branch_details as a precmd, and delete it when
     #switching to another prompt?
-    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)$(hostcolor %4~)\$(_git_branch_details)%(?..%s) $(usercolor '%#') ${_UTEXT}"
+    PROMPT="$NL$ZSH_VERSION %(?..%F{white}%K{red}%?%k%f %S)\$(hostcolor %4~)\$(_git_branch_details)%(?..%s) $(usercolor '%#') ${_UTEXT}"
     #If this shell is spawned within GNU Screen, prepend "$WINDOW." to
     #the jobcount.  The jobcount is colored red if non-zero.
     RPROMPT="${_UEND}%B%(1V.%F{white}%D{%T} .)%F{yellow}${TASK:+$TASK${class+*} }${TTYRECLOG:+$TTYRECLOG:t }%f%b%F{cyan}${WINDOW:+$WINDOW }%f%F{yellow}!%!%f %F{cyan}%y%f%1(j. %F{red}%%%j%f.)"
@@ -507,7 +511,7 @@ eval "colorfulprompt() {
 
 eval "screenprompt() {
     source '$0' screen
-    unsetopt prompt_subst
+    setopt prompt_subst
 }"
 
 eval "phosphorprompt() {
