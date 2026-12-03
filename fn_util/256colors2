@@ -1,0 +1,38 @@
+# vim: set tabstop=4 expandtab filetype=zsh:
+
+# Based on
+# Author: Todd Larason <jtl@molehill.org>
+# $XFree86: xc/programs/xterm/vttests/256colors2.pl,v 1.2 2002/03/26 01:46:43 dickey Exp $
+
+256colors2() {
+    local x y z
+
+    print -P "%S16 Basic ANSI Colors%s"
+    for (( x=0; x<=8; x+=8 )); do
+        for (( y=0; y<=7; ++y )); do
+            printf '\x1b[48;5;%dm%1$3.3s ' $((y + x))
+        done
+        print "\x1b[0m"
+    done
+
+    print
+    print -P "%S216 Color Cube (6x6x6)%s"
+
+    for ((y = 0; y < 6; ++y)); do
+        for ((z = 0; z < 6; ++z)); do
+            for ((x = 0; x < 6; ++x)); do
+                printf '\x1b[48;5;%dm%1$3.3s ' $((16 + x + (6*y) + (36*z)))
+            done
+            (( z < 5 )) && printf '\x1b[0m  '  || printf '\x1b[0m'
+        done
+        print
+    done
+    print
+
+    print -P "%S24 Color Grayscale Ramp%s"
+    for (( x=232; x<256; x++ )); do
+        printf '\x1b[48;5;%dm%1$3.3s ' $x
+    done
+    print "\x1b[0m"
+
+}

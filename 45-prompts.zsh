@@ -23,7 +23,7 @@ if ! functions hostcolor >/dev/null; then
                     function hostcolor {
                         local expanded
                         print -v expanded -P "$1"
-                        print "%{\e[38;5;130m$expanded%${#expanded}G%f%}";
+                        print "%{\e[38;5;166m$expanded%${#expanded}G%f%}";
                         } ;;
                 viking2*)
                     function hostcolor { print "%B%F{magenta}$1%f%b"; } ;;
