@@ -2,8 +2,8 @@
 
  PURPOSE="Slackware update task"
 
- VERSION="1.22"
-    DATE="Tue Oct 13 2026"
+ VERSION="1.22.1"
+    DATE="Fri Dec  4 2026"
   AUTHOR="Erik Falor"
 PROGNAME=$0
 TASKNAME=$0:t:r
@@ -18,7 +18,7 @@ CHANGELOG=/var/lib/slackpkg/ChangeLog.txt
 setup() {
 	raisePrivs
 	grep -qv '^#' /etc/slackpkg/mirrors || die "You need to uncomment one mirror from /etc/slackpkg/mirrors"
-	
+
 	local HOURS=4
 	if [[ ( ! -f $CHANGELOG ) || $(stat --format=%Y $CHANGELOG) -le $(( $(=date +%s) - $HOURS * 3600 )) ]]; then
 		$SLACKPKG update || die "'$SLACKPKG update' failed"
@@ -73,12 +73,15 @@ rpiKernelUpdateInstrs() {
 	cat <<-MSG
 	Viking2 is an RPi3 Armv7 w/Hard float
 
-	Downloads page: https://sarpi.penthux.net/index.php?p=downloads#installer
-	General instructions: https://sarpi.penthux.net/index.php?p=installer
+	+ Downloads page: https://sarpi.penthux.net/index.php?p=downloads#installer
+	+ General instructions: https://sarpi.penthux.net/index.php?p=installer
 
-	* Visit the downloads page to see Kernel version and build date
-	* VER=(kernel version) DATE=(06Jan22)
-	* Ensure that ARCH=(armv7-1), TAG=(sp1) and BUILD=(slackcurrent) are all correct
+	Most of the packages are updated through 'slackpkg' itself.
+
+	A later step will walk through getting some variables from the Downloads
+	page that are needed to download some SARPi packages.
+
+	This is followed by a step that downloads the files with wget(1).
 
 	Review this message by running 'rpiKernelUpdateInstrs'
 	MSG
@@ -87,23 +90,23 @@ rpiKernelUpdateInstrs() {
 
 usage() {
 	>&1 <<-MESSAGE
-	
+
 	### Package logs
 	/var/log/packages
 	/var/log/removed_packages
 
 	### View the Slackware ChangeLog
 	slackpkg show-changelog
-	
+
 	### Slackpkg metadata
 	/var/lib/slackpkg/CHECKSUMS.md5
-	
+
 	### Install new packages added since last update:
 	\$ $SLACKPKG install-new
-	
+
 	### When you're ready to upgrade the set of installed packages:
 	\$ $SLACKPKG upgrade-all
-	
+
 	MESSAGE
 }
 
@@ -142,7 +145,7 @@ needs-restart() {
 }
 
 
-getSARPIpkg() {
+getSARPiPkg() {
 	if [[ -f $1.txz ]]; then
 		echo Already have $1.txz
 	elif [[ $1 = *source* ]]; then
@@ -172,8 +175,8 @@ getSARPIpkg() {
 }
 
 
-getAllSARPIpkgs() {
-	DESC=${ARCH}_${BUILD}_${DATE}_${TAG}
+getAllSARPiPkgs() {
+	local DESC=${ARCH}_${BUILD}_${DATE}_${TAG}
 	for F in \
 		kernel_sarpi3-${KVER}-${DESC}  \
 		kernel-headers-sarpi3-${KVER}-${DESC}  \
@@ -182,16 +185,17 @@ getAllSARPIpkgs() {
 		sarpi3-hacks-3.0-${DESC} \
 		sarpi3-kernel-source-${KVER}-${DESC}
 	do
-		getSARPIpkg $F
+		getSARPiPkg $F
 	done
 }
 
 
-setSARPIvars() {
+setSARPiVars() {
 	print "Browse to $BASE and check the BuildLog\n"
+	local _var
 	while true; do
-		for V in DATE KVER BUILD TAG ARCH; do
-			vared -p "Set value for $V=" $V
+		for _var in KVER ARCH BUILD DATE TAG; do
+			vared -p "Set value for $_var=" $_var
 		done
 		read -k1 '?Proceed? [Y/n] '
 		case $REPLY in
@@ -206,7 +210,7 @@ env() {
 	typeset -gA _HELP
 	_HELP+=(usage "Instructions for using this task"
 	        kernelUpdateInstrs "EFI+ELILO kernel configuration"
-			rpiKernelUpdateInstrs "SARPI instructions for ARM"
+			rpiKernelUpdateInstrs "SARPi instructions for ARM"
 			needs-restart "List packages demanding a system restart"
 			recordTimeOfLastUpdate "Save latest ChangeLog timestamp"
 	)
@@ -219,19 +223,19 @@ env() {
 	if [[ -f $LAST_UPDATE_FILE ]]; then
 		LAST_UPDATE=$(< $LAST_UPDATE_FILE)
 		cat <<-BANNER
-		
-		
+
+
 		===================================================
 		My previous update was $LAST_UPDATE
 		===================================================
-		
+
 		These new packages have been added to the repo since the last update:
 		BANNER
 		sed -n -e '/Added.$/p' -e "/^$LAST_UPDATE/q" /var/lib/slackpkg/ChangeLog.txt
 	else
 		cat <<-BANNER
-		
-		
+
+
 		===================================================
 		\$LAST_UPDATE is unset; no updates have occurred
 		===================================================
@@ -303,25 +307,24 @@ env() {
 
 		armv7l)
 			BASE=https://slackware.uk/sarpi/rpi3/15.0-armv7/
-			DATE=14Jun23
-			KVER=6.1.32
-			BUILD=slack15.0
-			TAG=sp1
+			KVER=6.18.62
 			ARCH=armv7-1
+			BUILD=slack15.0
+			DATE=13Nov26
+			TAG=sp1
 
-			if [[ ! -d SARPI ]]; then
-				mkdir SARPI
-			fi
-			pushd SARPI
+			[[ -d /root/SARPi ]] || mkdir /root/SARPi
+			pushd /root/SARPi
 
 			_TODO+=(
-			"$ setSARPIvars"
-			"$ getAllSARPIpkgs"
+			"$ setSARPiVars"
+			"$ getAllSARPiPkgs"
 			"$ for F in *.txz; do upgradepkg --install-new --reinstall \$F; done"
 			"$ cp -R /mnt/mmcblk0p1 $(uname -r).bak"
 			"$ command cp -R /boot/* /mnt/mmcblk0p1"
 			)
 
+			print; print
 			rpiKernelUpdateInstrs
 			;;
 
