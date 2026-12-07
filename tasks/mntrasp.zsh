@@ -1,8 +1,8 @@
 #!/bin/env zsh
 
 PURPOSE="Mount/unmount /mnt/rasp"
-VERSION="1.4"
-   DATE="Thu Oct 29 2026"
+VERSION="1.5"
+   DATE="Sun Dec  6 2026"
  AUTHOR="Erik Falor <ewfalor@gmail.com>"
 PROGNAME=$0
 TASKNAME=$0:t:r
@@ -12,13 +12,13 @@ UMOUNT=/bin/umount
 MOUNT_POINT=/mnt/rasp
 MOUNT_OPTS=(-o nolock)
 
-
 setup() {
+    logger mntrasp setup $MOUNT_POINT
     if $MOUNT | grep -q $MOUNT_POINT; then
         die "$MOUNT_POINT is already mounted"
     fi
     raisePrivs
-    $MOUNT $MOUNT_OPTS $MOUNT_POINT
+    echodo $MOUNT $MOUNT_OPTS $MOUNT_POINT
     CLEANUP_TRAPS+=(HUP)
 }
 
@@ -29,7 +29,9 @@ spawn() {
 cleanup() {
     logger mntrasp cleanup $MOUNT_POINT
     if $MOUNT | grep -q $MOUNT_POINT; then
-        $UMOUNT --force $MOUNT_POINT
+        echodo $UMOUNT --force $MOUNT_POINT
+    else
+        warn "$MOUNT_POINT was already unmounted"
     fi
 }
 
