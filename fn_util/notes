@@ -7,5 +7,5 @@ notes() {
         ln -fs $1 .notes
     fi
 
-    [[ -r .notes && -z "$SHUSH" ]] && { fmt -${COLUMNS:-80} -s .notes; print; }
+    [[ -r .notes && -z "$SHUSH" ]] && { fold -s -w ${COLUMNS:-80} .notes }
 }
