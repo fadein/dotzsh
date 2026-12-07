@@ -1,7 +1,7 @@
 #!/bin/env zsh
 #
-# Version: 1.20
-# Date:    Tue Aug 18 2026
+# Version: 1.21
+# Date: Sun Dec  6 2026
 # Author:  Erik Falor <ewfalor@gmail.com>
 
 # Instructions
@@ -83,7 +83,7 @@ fi
 # actually make any changes, but only show what would be done
 if ! functions echodo >/dev/null; then
 	echodo() {
-		print $@
+		print "$*"
 		[[ -z $DRYRUN ]] && "$@" || true
 	}
 fi
