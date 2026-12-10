@@ -2,8 +2,8 @@
 # vim: set noexpandtab:
 
 PURPOSE='Rebuild Vim from official repository'
-VERSION="2.2"
-   DATE="Wed Aug 19 2026"
+VERSION="2.3"
+   DATE="Thu Dec 10 2026"
  AUTHOR="Erik Falor <ewfalor@gmail.com>"
 TASKNAME=$0:t:r
 
@@ -194,11 +194,14 @@ env() {
 	  [1;35memergencyVi[1;36m([1;33m NOSTRIP= [1;36m)
 	  [1;35mhelp[1;36m()
 	[0m
+
 	MESSAGE
 
+	vim --version | head -n 5
 	cd $BUILDDIR
 	if ! git status --branch --porcelain 2>&1 | grep -q '## master'; then
 		>&1 <<-MESSAGE
+
 		[1;31m
 		    !!! The current branch is not '[32mmaster[31m' !!!
 		Please checkout the master branch before continuing
