@@ -1,14 +1,16 @@
 #!/bin/env zsh
 
 PURPOSE="Mount/unmount /mnt/floppy"
-VERSION="1.0"
-   DATE="Tue Dec  9 2025"
+VERSION="1.1"
+   DATE="Thu Dec 10 2026"
  AUTHOR="Erik Falor <ewfalor@gmail.com>"
 PROGNAME=$0
 TASKNAME=$0:t:r
 
+
 MOUNT=/bin/mount
 UMOUNT=/bin/umount
+FINDMNT=/bin/findmnt
 MOUNT_POINT=/mnt/floppy
 
 
@@ -25,8 +27,13 @@ setup() {
         fi
         DEVICE=$devices[1]
     fi
-    $MOUNT $DEVICE $MOUNT_POINT
+    logger mntfloppy.zsh setup $MOUNT_POINT
+    $MOUNT $DEVICE $MOUNT_POINT || die "Failed to mount $DEVICE to $MOUNT_POINT"
     CLEANUP_TRAPS+=(HUP)
+}
+
+env() {
+    findmnt $MOUNT_POINT
 }
 
 spawn() {
@@ -34,9 +41,9 @@ spawn() {
 }
 
 cleanup() {
-    logger mntfloppy cleanup $MOUNT_POINT
+    logger mntfloppy.zsh cleanup $MOUNT_POINT
     if $MOUNT | grep -q $MOUNT_POINT; then
-        $UMOUNT --force $MOUNT_POINT
+        $UMOUNT --force $MOUNT_POINT || die "Failed to unmount $DEVICE from $MOUNT_POINT"
     fi
 }
 
