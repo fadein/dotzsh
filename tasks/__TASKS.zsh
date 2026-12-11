@@ -1,6 +1,6 @@
 #!/bin/env zsh
 #
-# Version: 1.24
+# Version: 1.25
 # Date: Thu Dec 10 2026
 # Author:  Erik Falor <ewfalor@gmail.com>
 
@@ -33,6 +33,43 @@
 # Understanding their relationships helps you decide when/where certain setup
 # tasks are best performed.  Considering the shells from the perspective of the
 # task environment:
+#
+# ============================================================================
+# STATE AND THE THREE PROCESSES
+# ============================================================================
+#
+#   shell        runs, in order                    your changes live until
+#   -----------  --------------------------------  -------------------------
+#   Grandparent  nothing; it just waits            you exit the task shell
+#   Parent       setup(), then spawn(),            the task shell exits
+#                then cleanup()
+#   Child        env(), then your prompt           you type exit
+#
+# Each is a separate zsh process, so "shared" has to mean one of three things:
+#
+#   Files and directories  genuinely shared.  A mkdir in setup() is visible in
+#                          the child and still there for cleanup().
+#
+#   Environment variables  inherited downward, one way.  What setup() exports
+#                          reaches the child and cleanup(); what env() exports
+#                          reaches the child only, so cleanup() must not count
+#                          on it.  Nothing exports upward: the grandparent
+#                          keeps the environment it started with.
+#
+#   Anything else          process-local.  Shell options, aliases, functions,
+#                          cwd and unexported variables live only in the shell
+#                          that set them.  setup()'s cd does not move you: the
+#                          child is put back into the grandparent's directory
+#                          ($_KEEP_PWD), and a cd in env() vanishes with the
+#                          child.
+#
+# Two consequences worth remembering:
+#
+#   - cleanup() runs in the Parent, beside the variables setup() set, not the
+#     ones env() set.
+#   - the task is not a subshell in the usual sense: while the child lives the
+#     Parent sits in wait for it, which is what makes cleanup() reliable however
+#     the child ends - exit, Ctrl-C, or a signal trapped in CLEANUP_TRAPS.
 #
 # Grandparent: Your original Zsh environment. It waits for you, unchanged, while
 # you work in the task environment
@@ -161,6 +198,53 @@
 # must come last because it is what runs the hooks.
 #
 # ============================================================================
+# WRITING A TASK FROM SCRATCH
+# ============================================================================
+#
+# Copy the block below into ~/.zsh/tasks/mytask.zsh, chmod +x it, and run
+# `mytask`.  Delete the hooks you do not need - each of the four is optional.
+# Nothing outside the file has to be edited: the .zshrc snippet quoted under
+# TESTING A TASK finds the task by name.
+#
+#     #!/usr/bin/env zsh
+#
+#     PURPOSE="Scratch space for the widget rewrite"
+#     VERSION="1.0"
+#        DATE="Thu Dec 10 2026"
+#      AUTHOR="Your Name <you@example.com>"
+#
+#     PROGNAME=$0             # raisePrivs re-execs this path
+#     TASKNAME=$0:t:r         # spawn hands this to the child as $TASK
+#
+#     setup() {
+#         # Parent, once, before the task shell exists
+#         mkdir -p ~/scratch/widget
+#     }
+#
+#     env() {
+#         # Child, once, before the first prompt
+#         cd ~/scratch/widget
+#         _TODO=("read NOTES" "$ make" "paste the diff into the ticket")
+#         print "'todo' shows where you are; 'help' lists the commands."
+#     }
+#
+#     cleanup() {
+#         # Parent, once, when the task shell exits
+#         print "That took $(prettySeconds)."
+#     }
+#
+#     source $0:h/__TASKS.zsh      # must be the last line
+#
+# Four things that bite when copying:
+#
+#   - the source line goes last, at column 0; everything above it is your task
+#   - PROGNAME and TASKNAME belong at the top level, never inside a function
+#   - the file's basename is the command you type, so avoid a name that is
+#     already a command or an alias
+#   - a task may be a symlink (220.zsh is one), so it can live in the project
+#     it serves
+#
+# ============================================================================
 # HOW THIS FILE DECIDES WHAT TO DO
 # ============================================================================
 #
@@ -278,12 +362,12 @@
 # can fail, and plain text with `todo next` when it cannot.
 #
 # persistentTodo FILE, called from env(), swaps the inline list for one kept in
-# a file: if FILE is a readable file it is split on newlines into _TODO (a
-# missing file simply yields no list, so a task that wants a fresh one creates
-# it in setup()), and storePersistentTodo() is defined and appended to
-# zshexit_functions so the list is written back as the task's shell exits.
-# Edits made with `todo add` and `todo rm` thus survive the session.
-# (chicken.zsh is the only user.)
+# a file: a readable FILE is split on newlines into _TODO, a missing one just
+# starts the list empty, and storePersistentTodo() is defined and appended to
+# zshexit_functions so the list is written back as the task's shell exits.  It
+# also sets _TODO_PERSISTENT, which keeps todo() on offer while the list is
+# still empty - the first run of a file-backed task is exactly when `todo add`
+# is wanted.  chicken.zsh is the only user.
 #
 # _HELP is an associative array of FUNCTION -> DESCRIPTION.  If it is non-empty
 # when env() returns, a help() function is defined that prints the task name
@@ -355,6 +439,84 @@
 #
 # Without it, setup() and cleanup() still work but env() never runs: you land
 # in an unadorned shell and the task merely looks broken.
+#
+# ============================================================================
+# WHEN THINGS GO WRONG
+# ============================================================================
+#
+# The task exits the instant it starts, printing a usage message.
+#     One of PROGNAME/TASKNAME was empty or the task was passed an argument
+#     other than its own name, so dispatch fell through to usage.  Look at the
+#     top of the file.
+#
+# The task prints nothing and hands you straight back a shell.
+#     setup() returned non-zero.  Run it as `zsh -x mytask.zsh` to see which
+#     command decided that.
+#
+# You land in a plain shell: no todo list, no cd, no help().
+#     env() never ran.  The child re-sources the task only if .zshrc carries
+#     the snippet quoted above and the task is executable at the path it
+#     names.  `print $TASK` in that shell: empty means the hook is missing, set
+#     means env() failed partway.
+#
+# `help` does not list a function you defined.
+#     _HELP must be declared with `typeset -gA _HELP` inside env(), and the key
+#     must be spelled exactly like the function.  Leaving internals out of it
+#     is intended.
+#
+# `todo` is missing, or `todo it` does nothing.
+#     _TODO was empty when env() returned and the list is not file-backed.
+#     `todo it` only runs items whose text begins with "$ ".
+#
+# "You can't recursively enter tasks!  This isn't like Inception!"
+#     $TASK was already set: a task was started from inside a task shell.
+#     Exit to a normal shell first.
+#
+# setup() ran twice.
+#     raisePrivs execs the script, so the whole file starts over as root and
+#     setup() runs a second time.  Make it idempotent - `mkdir -p`,
+#     `mountpoint -q || mount`, `[[ -e $X ]] || ...`.  mntfloppy.zsh is the
+#     worked example.
+#
+# cleanup() could not undo what setup() did.
+#     It runs in the Parent, so it sees what setup() exported, not what env()
+#     set.  Anything env() creates has to be exported from setup() (or written
+#     to a file) to reach cleanup().
+#
+# The terminal is left in a strange state - no echo, a broken prompt.
+#     A task that changes terminal modes or PROMPT has to restore them in
+#     cleanup(); `stty sane` is the emergency exit.
+#
+# ============================================================================
+# CHANGELOG
+# ============================================================================
+#
+# Bump VERSION and DATE at the top of this file whenever the framework
+# changes, and add the line here in the same commit.  For 1.14 and before,
+# `git log -p tasks/__TASKS.zsh` has the detail.
+#
+#   1.25  Thu Dec 10 2026  persistentTodo() accepts a list file that does not
+#                          exist yet and creates it on exit; a file-backed list
+#                          keeps todo() even while it is empty (_TODO_PERSISTENT).
+#                          Documentation completed; EXAMPLE.zsh's CLEANUP_TRAPS
+#                          comment corrected to match the real default.
+#   1.24  Thu Dec 10 2026  Documentation: spawn(), env(), task file layout,
+#                          dispatch, variables read, helper functions, the
+#                          todo()/help() layer, privileges, testing.
+#   1.22  Thu Dec 10 2026  _KEEP_PWD restored with $SHUSH when the task's
+#                          directory no longer exists.
+#   1.21  Sun Dec  6 2026  echodo() prints "$*" again, quoting intact.
+#   1.20  Tue Aug 18 2026  CLEANUP_TRAPS defaults to (INT TERM), so Ctrl-C runs
+#                          cleanup().
+#   1.19  Fri Nov 28 2025  warn()/die() rewritten around a new err(); $PWD is
+#                          preserved through dropPrivsAndSpawn().
+#   1.18  Tue May 27 2025  tasks raise privileges with `sudo --login`, shedding
+#                          the caller's environment.
+#   1.17  Sat Apr 19 2025  env var handling corrected across raisePrivs() and
+#                          dropPrivsAndSpawn().
+#   1.16  Tue Mar 11 2025  raisePrivs() exports HOME=/root.
+#   1.15  Sun Oct  1 2023  cleanup() can run on a trapped signal
+#                          (CLEANUP_TRAPS).
 #
 # If cleanup() is defined, run it upon Ctrl-C
 CLEANUP_TRAPS=(INT TERM)
@@ -450,22 +612,33 @@ fi
 
 if ! functions persistentTodo >/dev/null; then
 	persistentTodo() {
-		if [[ -n $1 ]]; then
-			if [[ -r $1 ]]; then
-				typeset -g -a _TODO
-				if zmodload zsh/mapfile 2>/dev/null && [[ -f $1 ]]; then
-					_TODO=( ${(f)mapfile[$1]} )
-
-					eval "storePersistentTodo() {; print \${(F)_TODO} > $1; }"
-					declare -a -g zshexit_functions
-					zshexit_functions+=storePersistentTodo
-				fi
-			else
-				err "persistentTodo(): cannot read file '$1'"
-			fi
-		else
+		if [[ -z $1 ]]; then
 			print "Usage: persistentTodo(TODOLIST)" 1>&2
+			return 1
 		fi
+
+		typeset -g -a _TODO
+		# marks the list as file-backed, so todo() exists even before the
+		# first item has been added
+		typeset -g _TODO_PERSISTENT=1
+
+		# A missing file is normal: the list starts empty and the zshexit
+		# hook creates the file the first time it has something to write.
+		if [[ -e $1 && ! -r $1 ]]; then
+			err "persistentTodo(): cannot read file '$1'"
+			return 1
+		fi
+
+		if ! zmodload zsh/mapfile 2>/dev/null; then
+			err "persistentTodo(): zsh/mapfile is unavailable"
+			return 1
+		fi
+
+		[[ -s $1 ]] && _TODO=( ${(f)mapfile[$1]} )
+
+		eval "storePersistentTodo() {; [[ 0 == \$#_TODO ]] || print \${(F)_TODO} > $1; }"
+		declare -a -g zshexit_functions
+		zshexit_functions+=storePersistentTodo
 	}
 fi
 
@@ -497,9 +670,10 @@ elif [[ 1 == "$#" && "$TASK" == "$1" ]]; then
 
 	if functions env >/dev/null; then env; fi
 
-	# If a _TODO array was defined in the user's env() function,
-	# set up some fun todolist helpers...
-	if [[ $parameters[_TODO] =~ 'array' && 0 != $#_TODO ]]; then
+	# If a _TODO array was defined in the user's env() function, set up some
+	# fun todolist helpers...  persistentTodo() also sets _TODO_PERSISTENT, so
+	# that a file-backed list still offers todo() on the day it is empty
+	if [[ $parameters[_TODO] =~ 'array' && 0 != $#_TODO ]] || [[ -n $_TODO_PERSISTENT ]]; then
 		# Remind of the next task with each prompt
 		[[ 0 == ${+precmd_functions} || 0 == $precmd_functions[(I)todo] ]] \
 			&& precmd_functions+=(todo)
