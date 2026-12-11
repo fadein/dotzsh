@@ -1,27 +1,76 @@
 #!/bin/env zsh
 #
-# Version: 1.21
-# Date: Sun Dec  6 2026
+# Version: 1.22
+# Date: Thu Dec 10 2026
 # Author:  Erik Falor <ewfalor@gmail.com>
 
 # Instructions
-# This file is like a parent-class.  You don't want to mess with it.  To
-# create a new task called mytask:
 #
-# 1. $ cp EXAMPLE.zsh mytask.zsh
-# 2. $ chmod +x mytask.zsh
-# 3. $ vi mytask.zsh
+# This file is like a parent class in an object-oriented program; it provides
+# common features to each specialized task.  Don't change it without carefully
+# considering how it will impact each child task.
 #
-# Within mytask.zsh add variables, functions and aliases that will
-# be useful to you within the context of that task. There are four
-# optional functions which you can modify to achieve your environment:
+# To create a new task called mytask:
+#
+# 0. $ cp EXAMPLE.zsh mytask.zsh
+# 1. $ chmod +x mytask.zsh
+# 2. $ vi mytask.zsh
+#
+# Within mytask.zsh you may define variables, functions and aliases that will
+# be useful to you within the context of your task. There are four optional
+# functions which you can define to help you achieve the desired environment.
+# These functions are executed in this order:
 #
 #   * setup()
 #   * spawn()
 #   * env()
 #   * cleanup()
 #
-# When setup() returns non-zero the task is aborted.
+# When launching a task from your shell, a hierarchy of Zsh processes are
+# created. They isolate the task environment from your original shell
+# environment, 
+#
+# Understanding their relationships helps you decide when/where certain setup
+# tasks are best performed.  Considering the shells from the perspective of the
+# task environment:
+#
+# Grandparent: Your original Zsh environment. It waits for you, unchanged, while
+# you work in the task environment
+#
+# Parent: The functions `setup()`, `cleanup()`, and `spawn()` are run here.
+# Variables, shell options, and functions defined here do not modify your
+# original Zsh environment.  The shell process running at this extra level of
+# indirection ensures that cleanup tasks are executed no matter how the child
+# task environment terminates.  The `spawn()` function makes the transition
+# from this layer to the child layer.
+#
+# Examples of things that `setup()` can do:
+# - mount volumes
+# - create temporary working directories
+# - populate files with relevant data
+# - download files from the internet
+#
+# When `setup()` returns non-zero the task is aborted.
+# `setup()` is optional.
+#
+#
+# The `cleanup()` function can effectively undo the effects of `setup()`,
+# ensuring that your return to the original grandparent process leaves you in
+# an pristine state.
+#
+#
+# The `spawn()` function 
+#
+# Child: This is the shell environment where you will do your work.  Between
+# the time that `spawn()` is called and before you are presented with a prompt,
+# `env()` is called. It defines the functions, variables, and shell settings
+# that empower your task environment.
+#
+# Examples of things that `env()` can do:
+#
+# - print explanatory messages and instructions for the user
+# - define useful functions
+# 
 #
 # Explore EXAMPLE.zsh to see the role each of these functions play.
 
