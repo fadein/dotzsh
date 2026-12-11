@@ -42,8 +42,8 @@ setup() {
 	fi
 
 	# The CLEANUP_TRAPS array variable contains names of signals
-	# upon which the cleanup() function will be called.  It contains TERM
-	# by default.  HUP is a useful signal to add because this ensures the
+	# upon which the cleanup() function will be called.  It holds INT and
+	# TERM by default.  HUP is a useful signal to add because this ensures the
 	# task is cleaned up if the controlling terminal is closed
 	CLEANUP_TRAPS+=(HUP)
 }

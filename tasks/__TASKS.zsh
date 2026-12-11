@@ -1,6 +1,6 @@
 #!/bin/env zsh
 #
-# Version: 1.22
+# Version: 1.24
 # Date: Thu Dec 10 2026
 # Author:  Erik Falor <ewfalor@gmail.com>
 
@@ -59,21 +59,303 @@
 # an pristine state.
 #
 #
-# The `spawn()` function 
+# The `spawn()` function is called exactly once, in the Parent shell, after
+# `setup()` has succeeded and after `cleanup()` has been armed on the signals
+# in CLEANUP_TRAPS.  Its job is to put the user in front of a child shell; the
+# moment `spawn()` returns, the Parent regards the session as over and runs
+# `cleanup()`.
 #
-# Child: This is the shell environment where you will do your work.  Between
-# the time that `spawn()` is called and before you are presented with a prompt,
-# `env()` is called. It defines the functions, variables, and shell settings
-# that empower your task environment.
+# `spawn()` is optional.  When a task does not define it, __TASKS.zsh runs:
+#
+#     TASK=$TASKNAME $ZSH_NAME
+#
+# A few rocks to keep in mind:
+#
+# - The child must be told which task it belongs to.  Putting TASK=$TASKNAME
+#   in its environment before zsh starts is what makes the child source the
+#   task script a second time, which is what runs `env()`.  Start the child
+#   any other way (`sudo --login $ZSH_NAME` on its own, say) and you get a
+#   bare shell with no env(), no todo() and no help().
+# - Whatever `spawn()` runs *is* the session.  A shell is customary but not
+#   required: wrap it in `nice`, `ttyrec` or `script`, or run a single program
+#   that exits when the user quits it.  Several tasks do exactly that.
+# - A non-zero return from `spawn()` does not abort anything; `cleanup()` runs
+#   either way.
+# - Anything `spawn()` prints appears above the child's first prompt.
+#
+# When a task needs root to do its setup but must hand the user back their own
+# uid, the conventional shape is:
+#
+#     setup()   { raisePrivs; ...root-only work... }
+#     spawn()   { dropPrivsAndSpawn $ZSH_NAME }
+#     cleanup() { ...root-only undo... }
+#
+# cleanup() runs in the Parent shell, which is still root - exactly what you
+# want for the unmount.  See "Privileges" below before copying this shape.
+#
+# The `env()` function runs exactly once, in the Child shell, after that
+# shell has chdir'd back to the directory the task was launched from and
+# before the user is shown a prompt.  It is your last word on what the task
+# environment looks like.
+#
+# Because `env()` runs in the interactive child:
+#
+# - Everything it defines (functions, aliases, variables, shell options, key
+#   bindings, $PROMPT) lives and dies with the child.  The grandparent shell is
+#   untouched, so be as rude as you like to $PATH and company.
+# - None of it reaches `cleanup()`, which runs later in the Parent shell.
+#   State that both the child and `cleanup()` need must be exported from
+#   `setup()`; `env()` should present state, not create it.
+# - The user is waiting to be prompted, so keep it quick.  Slow, failure-prone
+#   work (downloading, compiling, mounting) belongs in `setup()`, where a
+#   failure can still abort the task with `die`.
+# - The framework helpers (`err`, `warn`, `die`, `echodo`, ...) are still
+#   defined while `env()` runs, but they are unfunctioned after `env()` returns
+#   unless the task names them in `_KEEP_FUNCTIONS`.
+# - `env()` is your chance to talk to the user: a short usage message, or a
+#   reminder of the next step, goes a long way.
+#
+# `env()` is optional too - without it the user simply lands in an ordinary
+# shell, inside the environment `setup()` prepared.
 #
 # Examples of things that `env()` can do:
 #
+# - chdir into the directory the task is about
 # - print explanatory messages and instructions for the user
-# - define useful functions
-# 
-#
-# Explore EXAMPLE.zsh to see the role each of these functions play.
+# - define useful functions, and name them in `_HELP` so `help` lists them
+# - define aliases, completions and key bindings
+# - seed the `_TODO` array so the next step shows above every prompt
+# - adjust $PROMPT/$RPROMPT so the task is unmistakable
+# - exec a program when the environment exists only to host it
 
+# Explore EXAMPLE.zsh to see the role each of these functions play.
+#
+# ============================================================================
+# WHAT A TASK FILE LOOKS LIKE
+# ============================================================================
+#
+# A task is a standalone zsh script: a little metadata, whichever of the four
+# hooks it needs, and this line at the very bottom:
+#
+#     source $0:h/__TASKS.zsh
+#
+# In order:
+#
+#     #!/bin/env zsh
+#
+#     PURPOSE="What this task is for"       # shown by the usage message
+#     VERSION="1.0"
+#        DATE="Thu Dec 10 2026"
+#      AUTHOR="Your Name <you@example.com>"
+#
+#     PROGNAME=$0                           # path to this script
+#     TASKNAME=$0:t:r                       # its basename, without .zsh
+#
+#     # ...any of setup(), spawn(), env(), cleanup()...
+#
+#     source $0:h/__TASKS.zsh               # must be the last line
+#
+# PROGNAME and TASKNAME must be assigned at the top level of the script, not
+# inside a function: raisePrivs needs PROGNAME in order to re-exec the script,
+# and the default spawn needs TASKNAME to hand to the child.  The source line
+# must come last because it is what runs the hooks.
+#
+# ============================================================================
+# HOW THIS FILE DECIDES WHAT TO DO
+# ============================================================================
+#
+# Four cases, tested in this order:
+#
+# 1. No arguments and no $TASK: the user launched the task.
+#
+#        setup()  ->  trap CLEANUP_TRAPS  ->  spawn()
+#                                                 |  child shell exits
+#                                                 v
+#                                             cleanup()
+#
+#    A non-zero return from setup() aborts the task before anything is
+#    spawned.  A missing spawn() means TASK=$TASKNAME $ZSH_NAME.  cleanup()
+#    runs however the child leaves - normal exit, non-zero exit, or any signal
+#    listed in CLEANUP_TRAPS.
+#
+# 2. Exactly one argument, equal to $TASK: the child shell is starting up, and
+#    its .zshrc has re-sourced this script because $TASK was set.
+#
+#        cd back to $_KEEP_PWD  ->  env()
+#        ->  todo() and help() wired up (if _TODO/_HELP were defined)
+#        ->  framework helpers unfunctioned  ->  the user sees a prompt
+#
+# 3. Something else while $TASK is set: rejected.  Tasks do not nest - if a
+#    task must launch another one, `unset TASK` around the call.
+#
+# 4. Anything else: print the usage message built from PURPOSE, VERSION, DATE
+#    and AUTHOR, then exit 1.
+#
+# ============================================================================
+# VARIABLES THE FRAMEWORK READS
+# ============================================================================
+#
+#   PROGNAME           path to this script; needed by raisePrivs
+#   TASKNAME           task name; handed to the child as $TASK
+#   PURPOSE VERSION DATE AUTHOR
+#                      metadata for the usage message (case 4)
+#   CLEANUP_TRAPS      signals that trigger cleanup(); starts as (INT TERM).
+#                      Add HUP when the terminal may be closed under you:
+#                          CLEANUP_TRAPS+=(HUP)
+#   _KEEP_FUNCTIONS    framework helpers to leave in the child shell; they are
+#                      removed by default to keep the environment clean
+#   _TODO              array; when it is set and non-empty the child gets
+#                      todo() and the head of the list shows above each prompt
+#   _HELP              associative array of FUNCTION -> DESCRIPTION; when it
+#                      is set the child gets help() listing them
+#   TASK               the child's marker, set by spawn(); also what stops a
+#                      task from nesting.  Never repurpose it.
+#   _KEEP_PWD          set by raisePrivs; the directory the child returns to
+#   _TASK_UID          set by raisePrivs; the uid to drop back to
+#
+# ============================================================================
+# HELPERS YOU MAY CALL
+# ============================================================================
+#
+#   err MSG...          red "ERROR: MSG" on stderr
+#   warn MSG...         yellow "WARNING: MSG" on stderr
+#   die MSG...          err, then exit 1 (use it in setup/spawn/cleanup)
+#   echodo CMD...       print the command, then run it; with $DRYRUN non-empty
+#                       it only prints.  Use it for anything destructive.
+#   pause               wait for the user to press [Enter]
+#   prettySeconds [N]   format N (default $SECONDS) as [[Dd ]HH:]MM:SS
+#   persistentTodo FILE back a _TODO list with FILE, saved on shell exit
+#   raisePrivs          re-exec this script as root (see Privileges)
+#   dropPrivsAndSpawn CMD...
+#                       start CMD (default zsh) as the original user
+#
+# Each is defined only when the task has not already defined it, so a task may
+# replace any of them.  They are available throughout setup(), spawn() and
+# cleanup(); in the child they are removed once env() returns, unless named in
+# _KEEP_FUNCTIONS.
+#
+# ============================================================================
+# GUIDING THE USER: todo AND help
+# ============================================================================
+#
+# A task is not a script that runs and exits; it hands the user a shell.  What
+# the user is meant to do next belongs in the prompt, and that is what these
+# two arrays are for.  Both are set inside env(), because the child re-reads
+# the task only there.
+#
+# _TODO  is a plain array of steps.  If it is non-empty when env() returns:
+#
+#   - todo() joins precmd_functions, so every prompt is preceded by
+#     "[TODO] <first item>"
+#   - a shell function todo() is defined (unless the task already has one):
+#
+#       todo                   print the next task
+#       todo list              print every task with its index
+#       todo next              drop the first task, no questions asked
+#       todo done [index]      drop the numbered task (no index means the first)
+#       todo rm [index]        same as done
+#       todo skip index        drop everything before `index`
+#       todo it [args...]      run the first task if it begins with "$ "
+#       todo add TASK          append to the list
+#       todo clear             forget the whole list
+#       todo help              show the above
+#
+# An item beginning with "$ " is a command, so the list can drive the task:
+#
+#   _TODO=(
+#       "$ mkdir -p \$WORKDIR"
+#       "$ cd \$WORKDIR"
+#       "read the README"
+#       "$ make"
+#   )
+#
+# `todo it` evals that command with any extra arguments appended and drops the
+# item only if the command succeeds: a failed step stays at the top of the list
+# to be retried, and `todo it` returns its exit status.  An item whose text
+# begins with a quote is not a command, which is how a step may mention a "$ "
+# line without running it.  Because `todo next` and `todo done` do not check
+# whether the work was done, prefer "$ ..." items with `todo it` when a step
+# can fail, and plain text with `todo next` when it cannot.
+#
+# persistentTodo FILE, called from env(), swaps the inline list for one kept in
+# a file: if FILE is a readable file it is split on newlines into _TODO (a
+# missing file simply yields no list, so a task that wants a fresh one creates
+# it in setup()), and storePersistentTodo() is defined and appended to
+# zshexit_functions so the list is written back as the task's shell exits.
+# Edits made with `todo add` and `todo rm` thus survive the session.
+# (chicken.zsh is the only user.)
+#
+# _HELP is an associative array of FUNCTION -> DESCRIPTION.  If it is non-empty
+# when env() returns, a help() function is defined that prints the task name
+# underlined, then the pairs in two sorted, aligned columns.  It documents the
+# functions the task defined, so the names must be the real ones:
+#
+#   typeset -gA _HELP
+#   _HELP+=("build" "compile everything into \$PREFIX")
+#   build() { ... }
+#
+# A function left out of _HELP is invisible to `help`, which is usually what
+# internals deserve; a name in _HELP that no function answers to prints a line
+# of help for something the user cannot run.
+#
+# Neither array survives the prompt-time cleanup below, but todo() and help()
+# are defined before it runs, so they live on in the child.
+#
+# ============================================================================
+# PRIVILEGES
+# ============================================================================
+#
+# raisePrivs execs:
+#
+#     sudo --login _KEEP_PWD=$PWD _TASK_UID=$UID SHLVL=$SHLVL $PROGNAME
+#
+# Because it execs, it never returns: the script starts over from the top, this
+# time as root, and this time raisePrivs finds $UID == 0 and does nothing.  So
+# a setup() that raises privileges runs twice and must survive that - detect
+# work already done and skip it or `die`, the way mntfloppy.zsh does.  --login
+# hands root a root environment, so _KEEP_PWD carries the user's directory
+# across and _TASK_UID remembers who to come back to.
+#
+# dropPrivsAndSpawn execs, as root:
+#
+#     sudo --login _KEEP_PWD=$_KEEP_PWD SHLVL=$SHLVL TASK=$TASKNAME \
+#          -u \#$_TASK_UID $ZSH_NAME
+#
+# which is the way down: an ordinary shell, in the right directory, marked with
+# TASK so that env() runs.  cleanup() then runs in the Parent shell, still as
+# root - which is what you want for the unmount.
+#
+# ============================================================================
+# WHEN YOU EDIT THIS FILE
+# ============================================================================
+#
+# Every task in this directory inherits whatever this file says; a change here
+# is a change to all of them.  In particular:
+#
+# - Leave PROGNAME/TASKNAME assignment, the four dispatch cases and the
+#   unfunction list alone unless you know what depends on them.
+# - A new helper gets an `if ! functions X` guard so tasks can override it, and
+#   a place in the unfunction loop unless it must survive into the child.
+# - Bump VERSION and DATE for behaviour, not for style.
+#
+# ============================================================================
+# TESTING A TASK
+# ============================================================================
+#
+#   $ zsh -n tasks/mytask.zsh         check syntax, run nothing
+#   $ ( cd /tmp && tasks/mytask.zsh ) run it from an unrelated directory
+#   $ DRYRUN=1 tasks/mytask.zsh       show what echodo() would do
+#
+# The child needs this snippet in .zshrc (the one this dotzsh ships), which is
+# how env() ever gets called:
+#
+#     [[ -n "$TASK" && -x ~/.zsh/tasks/$TASK.zsh ]] \
+#         && source ~/.zsh/tasks/$TASK.zsh $TASK \
+#         || true   # never let zsh think .zshrc failed
+#
+# Without it, setup() and cleanup() still work but env() never runs: you land
+# in an unadorned shell and the task merely looks broken.
+#
 # If cleanup() is defined, run it upon Ctrl-C
 CLEANUP_TRAPS=(INT TERM)
 
@@ -179,7 +461,7 @@ if ! functions persistentTodo >/dev/null; then
 					zshexit_functions+=storePersistentTodo
 				fi
 			else
-				"persistentTodo() cannot read file '$1'"
+				err "persistentTodo(): cannot read file '$1'"
 			fi
 		else
 			print "Usage: persistentTodo(TODOLIST)" 1>&2
@@ -351,7 +633,7 @@ else
 	    || true  # don't let zsh think that your .zshrc failed!
 
 	Be sure to add this snippet to the end of your .zshrc; when it is not present
-	the env() function will nod be executed.  While you are within this task, the
+	the env() function will not be executed.  While you are within this task, the
 	TASK environment variable will be populated with this task's name.
 
 	USAGE
