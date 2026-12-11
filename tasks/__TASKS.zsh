@@ -162,7 +162,7 @@ if [[ 0 == "$#" && -z "$TASK" ]]; then
 elif [[ 1 == "$#" && "$TASK" == "$1" ]]; then
 
 	# check whether we need to chdir into the grandparent's PWD
-	[[ -d $_KEEP_PWD ]] && cd $_KEEP_PWD
+	[[ -d $_KEEP_PWD ]] && SHUSH=1 cd $_KEEP_PWD
 
 	if functions env >/dev/null; then env; fi
 
