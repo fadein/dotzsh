@@ -75,7 +75,7 @@ env() {
 		--disable-netbeans
 		--disable-perlinterp
 		--disable-pythoninterp
-		--disable-terminal
+		#--disable-terminal    # re-enabled for :NodecodeAsk, etc.
 		--disable-sysmouse
 		--disable-gpm
 	)
@@ -183,11 +183,11 @@ env() {
 		)
 	}
 
-	>&1 <<-'MESSAGE'
+	>&1 <<-MESSAGE
 	[1;36m   __        _ __   ___   ___                __
 	  / /  __ __(_) /__/ / | / (_)_ _   ___ ___ / /
-	 / _ \/ // / / / _  /| |/ / /  ' \_/_ /(_-</ _ \
-	/_.__/\_,_/_/_/\_,_/ |___/_/_/_/_(_)__/___/_//_/
+	 / _ \\/ // / / / _  /| |/ / /  ' \\_/_ /(_-</ _ \\
+	/_.__/\\_,_/_/_/\\_,_/ |___/_/_/_/_(_)__/___/_//_/ [1;33mv$VERSION
 	[1;37m
 	BuildVim.zsh functions defined:
 	  [1;35mmakeVim[1;36m([1;33m NOSTRIP= [1;36m)
